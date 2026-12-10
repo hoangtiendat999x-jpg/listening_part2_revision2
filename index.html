@@ -3,15 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TOEIC LISTENING PART 2 - INTENSIVE LISTENING</title>
+    <title>TOEIC LISTENING PART 2 - BÀI 2 (INTENSIVE LISTENING)</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- LZ-String để nén dữ liệu bài làm khi gửi lên Google Apps Script / URL xem lại -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
     
     <style>
         * {
             font-family: 'Inter', sans-serif !important;
+        }
+
+        /* Thanh cuộn tùy chỉnh */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 20px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background-color: #94a3b8;
+        }
+
+        /* Vòng xoay tải khi đang gửi bài về Gmail */
+        .spinner {
+            border: 2.5px solid rgba(255, 255, 255, 0.35);
+            border-radius: 50%;
+            border-top: 2.5px solid white;
+            width: 15px;
+            height: 15px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
         }
 
         /* Dòng văn bản điền từ: đồng bộ tuyệt đối cỡ chữ và đường cơ sở (baseline) */
@@ -322,16 +355,23 @@
             .audio-player-layout { gap: 6px; }
             .audio-player-layout .wave-seek { order: 2; flex-basis: 100%; }
             .audio-player-layout #volume-control-wrapper { margin-left: auto; }
+            #floating-start-dictation-wrapper,
+            #floating-next-question-wrapper {
+                bottom: 122px;
+            }
         }
     </style>
 </head>
 <body class="h-screen flex flex-col bg-gray-50 overflow-hidden text-gray-800">
 
+    <!-- THÔNG BÁO NỔI (TOAST MESSAGE BOX THAY CHO ALERT) -->
+    <div id="toast-container" class="fixed top-5 right-5 z-[100] flex flex-col gap-3 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
     <!-- 1. HEADER CHÍNH -->
     <header class="relative bg-[#c2410c] text-white px-5 py-3 lg:px-7 min-h-[74px] flex items-center justify-between shadow-md shrink-0">
         <div class="pr-[132px] sm:pr-[148px] lg:pr-[156px]">
             <h1 class="text-[19px] sm:text-[21px] lg:text-[25px] font-bold uppercase tracking-wide leading-tight">TOEIC LISTENING PART 2</h1>
-            <p class="text-orange-100/90 text-[10px] sm:text-[11px] lg:text-[12px] tracking-[0.24em] uppercase mt-0.5 font-medium">INTENSIVE LISTENING – QUESTION &amp; RESPONSE</p>
+            <p class="text-orange-100/90 text-[10px] sm:text-[11px] lg:text-[12px] tracking-[0.24em] uppercase mt-0.5 font-medium">INTENSIVE LISTENING – QUESTION &amp; RESPONSE (BÀI 2)</p>
         </div>
 
         <!-- Ô đếm ngược thời gian sát mép phải Header -->
@@ -359,10 +399,10 @@
                             <strong class="text-gray-900">Bước 1 – Nghe trắc nghiệm:</strong> Nghe câu hỏi và ba phương án <strong>(A)</strong>, <strong>(B)</strong>, <strong>(C)</strong>. Chọn đáp án phù hợp, sau đó nhấn <strong class="text-[#ea580c]">"Bắt đầu chép"</strong>.
                         </p>
                         <p>
-                            <strong class="text-gray-900">Bước 2 – Nghe điền từ:</strong> Nghe lại và điền các từ còn thiếu vào thanh ngang. Chuyển tiếp qua các câu hỏi và nhấn <strong class="text-[#c2410c]">"NỘP TOÀN BỘ BÀI LÀM"</strong> sau khi hoàn tất.
+                            <strong class="text-gray-900">Bước 2 – Nghe điền từ:</strong> Nghe lại và điền các từ còn thiếu vào thanh ngang. Chuyển tiếp qua các câu hỏi, nhập <strong>họ và tên</strong> ở thanh phía dưới và nhấn <strong class="text-[#c2410c]">"NỘP TOÀN BỘ BÀI LÀM"</strong> sau khi hoàn tất.
                         </p>
                         <p>
-                            <strong class="text-gray-900">Bước 3 – Xem kết quả:</strong> Sau khi nộp bài, xem lại đáp án chi tiết, sửa lỗi điền từ và bật bản dịch từng câu.
+                            <strong class="text-gray-900">Bước 3 – Xem kết quả:</strong> Sau khi nộp bài, kết quả sẽ được chấm tự động và gửi về Gmail giáo viên; bạn có thể xem lại đáp án chi tiết, sửa lỗi điền từ và bật bản dịch từng câu.
                         </p>
                     </div>
                 </div>
@@ -382,7 +422,7 @@
 
         <!-- NỬA PHẢI (Khu vực làm bài) -->
         <div id="right-panel" class="flex-1 md:h-full overflow-y-auto custom-scrollbar bg-white relative">
-            <div id="workspace-container" class="w-full px-4 sm:px-6 lg:px-7 pt-4 pb-32 bg-white min-h-full">
+            <div id="workspace-container" class="w-full px-4 sm:px-6 lg:px-7 pt-4 pb-36 bg-white min-h-full">
                 <!-- Nội dung câu hỏi hiện tại sẽ được render tại đây -->
             </div>
         </div>
@@ -408,10 +448,20 @@
         </button>
     </div>
 
-    <!-- 3. FOOTER CỐ ĐỊNH PHÍA DƯỚI (Gồm 2 nút căn sát bên phải theo mẫu chuẩn) -->
-    <footer class="bg-white border-t border-gray-200 py-3 px-5 lg:px-7 shrink-0 flex items-center justify-between gap-3 z-30 shadow-[0_-4px_12px_-3px_rgba(0,0,0,0.04)]">
-        <!-- Góc dưới bên phải: Nút danh sách câu hỏi và Nút nộp bài / Hiển thị điểm số sau khi nộp -->
-        <div class="flex items-center gap-3 ml-auto">
+    <!-- 3. FOOTER CỐ ĐỊNH PHÍA DƯỚI (Gồm ô nhập họ tên, nút danh sách câu hỏi, nút nộp bài / hiển thị điểm & trạng thái gửi Gmail) -->
+    <footer class="bg-white border-t border-gray-200 py-3 px-5 lg:px-7 shrink-0 flex flex-wrap items-center justify-between gap-3 z-30 shadow-[0_-4px_12px_-3px_rgba(0,0,0,0.04)]">
+        <!-- Ô nhập họ và tên học viên -->
+        <div class="flex items-center gap-2.5 flex-1 min-w-[200px] max-w-sm">
+            <input
+                id="student-name"
+                type="text"
+                placeholder="HỌ VÀ TÊN CỦA BẠN..."
+                class="border border-orange-200 rounded-xl px-4 py-2.5 w-full text-[14px] font-medium text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ea580c] focus:ring-1 focus:ring-[#ea580c] transition-colors disabled:bg-gray-100 disabled:text-gray-500"
+            />
+        </div>
+
+        <!-- Góc dưới bên phải: Nút danh sách câu hỏi, Nút nộp bài / Điểm số & Trạng thái gửi Gmail -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 ml-auto">
             <!-- Nút danh sách câu hỏi kèm số thứ tự (1/10) -->
             <button id="btn-progress-drawer" type="button" onclick="toggleQuestionDrawer()" class="flex items-center gap-2 px-4 py-2.5 rounded-full border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 font-bold text-[14px] shadow-2xs transition-all cursor-pointer" title="Mở danh sách 10 câu hỏi">
                 <svg class="w-4 h-4 text-[#5850ec]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -421,14 +471,18 @@
             </button>
 
             <!-- Nút NỘP TOÀN BỘ BÀI LÀM (ẩn sau khi nộp bài) -->
-            <button id="btn-submit-exam" type="button" onclick="window.confirmSubmitExam()" class="bg-[#c2410c] hover:bg-[#9a3412] text-white font-bold text-[14px] uppercase tracking-wide px-6 py-2.5 rounded-xl shadow-md transition-all flex items-center justify-center cursor-pointer">
+            <button id="btn-submit-exam" type="button" onclick="window.confirmSubmitExam()" class="bg-[#c2410c] hover:bg-[#9a3412] text-white font-bold text-[14px] uppercase tracking-wide px-6 py-2.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed">
                 <span>NỘP TOÀN BỘ BÀI LÀM</span>
             </button>
 
-            <!-- Khung hiển thị điểm số sau khi nộp bài (thay thế vị trí nút nộp bài) -->
-            <div id="footer-score-display" class="hidden bg-[#509C4C] text-white font-bold text-[14.5px] tracking-wide px-6 py-2.5 rounded-xl shadow-md items-center justify-center select-none tabular-nums">
+            <!-- Khung hiển thị điểm số sau khi nộp bài -->
+            <div id="footer-score-display" class="hidden bg-[#509C4C] text-white font-bold text-[14.5px] tracking-wide px-5 py-2.5 rounded-xl shadow-md items-center justify-center select-none tabular-nums">
                 Điểm số: 0/0
             </div>
+
+            <!-- Trạng thái gửi bài về Gmail (Đang gửi / Đã gửi / Gửi lại nếu lỗi) -->
+            <button id="btn-email-status" type="button" onclick="window.retrySendEmail()" class="hidden text-[13.5px] font-bold px-4 py-2.5 rounded-xl shadow-sm transition-all items-center justify-center gap-2 cursor-default" disabled>
+            </button>
         </div>
     </footer>
 
@@ -436,10 +490,10 @@
     <div id="modal-overlay" class="fixed inset-0 bg-black/40 z-[60] hidden items-center justify-center p-4 backdrop-blur-[1px]">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 animate-fade-in">
             <h3 id="modal-title" class="text-[18px] font-bold text-gray-900 mb-2">Xác nhận nộp toàn bộ bài làm</h3>
-            <p id="modal-message" class="text-[14.5px] text-gray-600 leading-relaxed mb-5">Bạn có chắc chắn muốn nộp toàn bộ bài làm ngay bây giờ không? Hệ thống sẽ chấm điểm toàn bộ 10 câu và chuyển sang giao diện xem kết quả chi tiết.</p>
+            <p id="modal-message" class="text-[14.5px] text-gray-600 leading-relaxed mb-5">Bạn có chắc chắn muốn nộp toàn bộ bài làm ngay bây giờ không? Hệ thống sẽ chấm điểm toàn bộ 10 câu, gửi kết quả về Gmail giáo viên và chuyển sang giao diện xem kết quả chi tiết.</p>
             <div class="flex items-center justify-end gap-3" id="modal-actions">
                 <button type="button" onclick="closeAppModal()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 font-semibold text-[14px] hover:bg-gray-50 cursor-pointer">Hủy</button>
-                <button type="button" onclick="executeSubmitExam(false)" class="px-5 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold text-[14px] shadow-sm cursor-pointer">Nộp bài ngay</button>
+                <button type="button" onclick="executeSubmitExam(false)" class="px-5 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold text-[14px] shadow-sm cursor-pointer">Nộp bài &amp; Gửi Gmail</button>
             </div>
         </div>
     </div>
@@ -488,6 +542,40 @@
 
     <script>
         // =========================================================================
+        // 0. CẤU HÌNH GOOGLE APPS SCRIPT (GỬI KẾT QUẢ VỀ GMAIL) & TOAST THÔNG BÁO
+        // =========================================================================
+        const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzpmM0nl89TF31CeC5RYizNiSpFzU-oSyamxiIXDqg_fHLeO4d1GYIFNglL7vD9B6fu/exec";
+        let isReviewMode = false;
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-green-600 text-white border-green-700',
+                error: 'bg-red-600 text-white border-red-700',
+                warning: 'bg-amber-500 text-white border-amber-600',
+                info: 'bg-slate-800 text-white border-slate-900'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-start justify-between gap-3 px-4 py-3 rounded-xl shadow-lg border text-[14px] font-medium animate-fade-in ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <span class="leading-snug">${message}</span>
+                <button type="button" class="shrink-0 opacity-80 hover:opacity-100 font-bold text-lg leading-none cursor-pointer" onclick="this.parentElement.remove()" aria-label="Đóng thông báo">&times;</button>
+            `;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                if (toast.parentElement) {
+                    toast.style.opacity = '0';
+                    toast.style.transition = 'opacity 0.3s ease';
+                    setTimeout(() => toast.remove(), 300);
+                }
+            }, 4500);
+        }
+
+        // =========================================================================
         // 1. BỘ DỮ LIỆU 10 CÂU HỎI TOEIC LISTENING PART 2 - BÀI 2
         // =========================================================================
         const PART2_QUESTIONS = [
@@ -497,7 +585,7 @@
                 "question": {
                     "parts": ["", " ", " ", " ", " ", " my visitor ", "?"],
                     "blanks": ["Where", "can", "I", "pick", "up", "badge"],
-                    "vi": "Tôi có thể lấy thẻ khách ở đâu?"
+                    "vi": "Tôi có thể lấy thẻ khách tham quan của mình ở đâu?"
                 },
                 "options": {
                     "A": {
@@ -516,7 +604,7 @@
                         "vi": "Nó sẽ hết hạn vào tháng tới."
                     }
                 },
-                "explanation": "Câu hỏi Where hỏi địa điểm lấy thẻ khách. (B) nêu đúng vị trí (tại quầy lễ tân ở tầng dưới). (A) nói về trang phục, không liên quan đến vị trí. (C) nói về thời điểm hết hạn."
+                "explanation": "Câu hỏi Where hỏi địa điểm lấy thẻ khách tham quan. (B) nêu đúng vị trí (quầy lễ tân ở tầng dưới). (A) nói về trang phục, không liên quan đến vị trí. (C) nói về thời hạn sử dụng."
             },
             {
                 "id": 2,
@@ -543,7 +631,7 @@
                         "vi": "Cách đây khoảng hai mươi phút."
                     }
                 },
-                "explanation": "Câu hỏi What kind of cuisine hỏi loại ẩm thực nhà hàng phục vụ. (A) trả lời đúng về đồ ăn Ý. (B) bẫy từ cùng gốc serve/server nhưng nhận xét về nhân viên. (C) trả lời về khoảng cách/thời gian di chuyển."
+                "explanation": "Câu hỏi What kind of cuisine hỏi về loại món ăn nhà hàng phục vụ. (A) trả lời đúng về loại ẩm thực (đồ ăn Ý). (B) bẫy từ cùng gốc serve/server, nhận xét về nhân viên phục vụ. (C) trả lời về khoảng cách/thời gian di chuyển."
             },
             {
                 "id": 3,
@@ -570,7 +658,7 @@
                         "vi": "Cô Chen ở phòng kế toán."
                     }
                 },
-                "explanation": "Câu hỏi Who hỏi người tổng hợp số liệu bán hàng. (C) nêu rõ tên người và phòng ban phù hợp. (A) nói về việc tăng giá. (B) nói về khu trưng bày gần lối vào."
+                "explanation": "Câu hỏi Who hỏi người đã tổng hợp số liệu bán hàng. (C) nêu đúng tên người và phòng ban. (A) bẫy chủ đề bán hàng/giá cả nhưng không trả lời ai làm. (B) nêu vị trí khu trưng bày."
             },
             {
                 "id": 4,
@@ -584,7 +672,7 @@
                     "A": {
                         "parts": ["The ", " ", " once ", " ", "."],
                         "blanks": ["board", "meets", "a", "month"],
-                        "vi": "Hội đồng quản trị họp mỗi tháng một lần."
+                        "vi": "Ban giám đốc họp mỗi tháng một lần."
                     },
                     "B": {
                         "parts": ["", " ", " half ", " ", "."],
@@ -597,7 +685,7 @@
                         "vi": "Có ghế ngồi gần cổng ra máy bay."
                     }
                 },
-                "explanation": "Câu hỏi When hỏi thời điểm lên máy bay. (B) nêu đúng mốc thời gian (khoảng nửa tiếng nữa). (A) bẫy từ đồng âm khác nghĩa board (lên máy bay / hội đồng quản trị). (C) nói về vị trí ghế ngồi."
+                "explanation": "Câu hỏi When hỏi thời điểm lên máy bay. (B) nêu đúng khoảng thời gian (khoảng nửa tiếng nữa). (A) bẫy từ đồng âm khác nghĩa board: lên máy bay (động từ) và ban giám đốc (danh từ). (C) nói về vị trí chỗ ngồi gần cổng."
             },
             {
                 "id": 5,
@@ -605,13 +693,13 @@
                 "question": {
                     "parts": ["", " ", " contains the ", " ", "?"],
                     "blanks": ["Which", "folder", "lease", "agreement"],
-                    "vi": "Tập hồ sơ nào chứa hợp đồng thuê nhà?"
+                    "vi": "Tập hồ sơ nào chứa hợp đồng thuê?"
                 },
                 "options": {
                     "A": {
                         "parts": ["", " ", " ", " on your desk."],
                         "blanks": ["The", "blue", "one"],
-                        "vi": "Tập màu xanh trên bàn làm việc của bạn."
+                        "vi": "Cái màu xanh trên bàn của bạn."
                     },
                     "B": {
                         "parts": ["", " ", " ", " ", ", please."],
@@ -624,7 +712,7 @@
                         "vi": "Đó là hợp đồng thuê hai năm."
                     }
                 },
-                "explanation": "Câu hỏi Which hỏi chọn tập hồ sơ nào. (A) dùng the blue one thay cho folder và chỉ rõ vị trí. (B) bẫy âm gần giống lease/least và trả lời về số lượng bản sao. (C) lặp từ lease nhưng nói về thời hạn hợp đồng."
+                "explanation": "Câu hỏi Which hỏi chọn tập hồ sơ nào. (A) dùng the blue one thay cho folder và chỉ rõ vị trí trên bàn. (B) bẫy âm gần giống lease/least nhưng nói về số bản sao. (C) lặp từ lease nhưng nói về thời hạn hợp đồng."
             },
             {
                 "id": 6,
@@ -643,7 +731,7 @@
                     "B": {
                         "parts": ["The kitchen's being ", "."],
                         "blanks": ["renovated"],
-                        "vi": "Nhà bếp đang được sửa chữa cải tạo."
+                        "vi": "Nhà bếp đang được cải tạo."
                     },
                     "C": {
                         "parts": ["", " ", " ", " on Mill Street."],
@@ -651,7 +739,7 @@
                         "vi": "Tại khu chợ trên đường Mill."
                     }
                 },
-                "explanation": "Câu hỏi Where hỏi địa điểm mua dụng cụ nhà bếp. (C) nêu đúng địa điểm (tại chợ trên đường Mill). (A) nói về tần suất sử dụng. (B) lặp từ kitchen nhưng nói về việc sửa chữa nhà bếp."
+                "explanation": "Câu hỏi Where hỏi nơi mua dụng cụ nhà bếp. (C) nêu đúng địa điểm (tại khu chợ trên đường Mill). (A) nói về tần suất sử dụng. (B) lặp từ kitchen nhưng nói về việc cải tạo nhà bếp."
             },
             {
                 "id": 7,
@@ -670,15 +758,15 @@
                     "B": {
                         "parts": ["I use a cloth ", " ", " ", " ", "."],
                         "blanks": ["to", "cover", "my", "sofa"],
-                        "vi": "Tôi dùng một tấm vải để phủ ghế sofa."
+                        "vi": "Tôi dùng một tấm vải để phủ ghế sofa của mình."
                     },
                     "C": {
                         "parts": ["The ship ", " ", " ", "."],
                         "blanks": ["leaves", "at", "nine"],
-                        "vi": "Con tàu khởi hành lúc chín giờ."
+                        "vi": "Con tàu rời bến lúc chín giờ."
                     }
                 },
-                "explanation": "Câu hỏi Who hỏi người có thể làm thay ca. (A) chỉ rõ Nina có thể nhận ca. (B) bẫy từ đa nghĩa cover (làm thay ca / che phủ). (C) bẫy âm gần giống shift/ship và nói về giờ tàu chạy."
+                "explanation": "Câu hỏi Who hỏi người có thể làm thay ca. (A) nêu đúng tên người nhận lời (Nina). (B) bẫy từ đa nghĩa cover: làm thay ca và phủ/che đậy. (C) bẫy âm gần giống shift/ship."
             },
             {
                 "id": 8,
@@ -686,7 +774,7 @@
                 "question": {
                     "parts": ["What's the ", " ", " ", " ", " ", " ", "?"],
                     "blanks": ["monthly", "fee", "for", "the", "parking", "garage"],
-                    "vi": "Phí hàng tháng cho nhà để xe là bao nhiêu?"
+                    "vi": "Phí hằng tháng của nhà để xe là bao nhiêu?"
                 },
                 "options": {
                     "A": {
@@ -702,10 +790,10 @@
                     "C": {
                         "parts": ["", " ", " at the entrance."],
                         "blanks": ["Free", "samples"],
-                        "vi": "Có mẫu dùng thử miễn phí ở lối vào."
+                        "vi": "Hàng mẫu miễn phí ở lối vào."
                     }
                 },
-                "explanation": "Câu hỏi What's the monthly fee hỏi mức phí đỗ xe hàng tháng. (B) nêu đúng số tiền theo tháng. (A) liên tưởng chủ đề xe cộ nhưng nói về tiệm sửa xe. (C) bẫy âm gần giống fee/free."
+                "explanation": "Câu hỏi What's the monthly fee hỏi mức phí hằng tháng. (B) nêu đúng số tiền (40 đô la mỗi tháng). (A) bẫy ngữ cảnh liên quan đến xe cộ (parking/car). (C) bẫy âm gần giống fee/free."
             },
             {
                 "id": 9,
@@ -724,7 +812,7 @@
                     "B": {
                         "parts": ["It's for ", " ", "."],
                         "blanks": ["new", "equipment"],
-                        "vi": "Nó dùng để mua thiết bị mới."
+                        "vi": "Nó dành cho thiết bị mới."
                     },
                     "C": {
                         "parts": ["", " ", " ", " ", " last Friday."],
@@ -732,7 +820,7 @@
                         "vi": "Ngay trước hạn chót vào thứ Sáu tuần trước."
                     }
                 },
-                "explanation": "Câu hỏi When hỏi thời điểm nộp đơn xin tài trợ. (C) nêu đúng mốc thời gian (ngay trước hạn chót thứ Sáu tuần trước). (A) lặp từ grant nhưng nói về phạm vi chi trả. (B) nêu mục đích sử dụng, không phải thời gian."
+                "explanation": "Câu hỏi When hỏi thời điểm nộp đơn xin tài trợ. (C) nêu rõ thời gian (ngay trước hạn chót thứ Sáu tuần trước). (A) lặp từ grant nhưng nói về phạm vi chi trả. (B) nói về mục đích sử dụng khoản tài trợ."
             },
             {
                 "id": 10,
@@ -751,7 +839,7 @@
                     "B": {
                         "parts": ["", " ", " by Helen Shaw."],
                         "blanks": ["A", "mystery"],
-                        "vi": "Một cuốn truyện trinh thám của tác giả Helen Shaw."
+                        "vi": "Một cuốn truyện trinh thám của Helen Shaw."
                     },
                     "C": {
                         "parts": ["I ", " ", " ", " upstairs."],
@@ -759,7 +847,7 @@
                         "vi": "Tôi đã đặt một phòng ở tầng trên."
                     }
                 },
-                "explanation": "Câu hỏi Which hỏi cuốn sách nói đã tải xuống. (B) nêu đúng thể loại và tác giả cuốn sách. (A) bẫy âm/từ download/down và liên tưởng đến âm thanh. (C) bẫy từ audiobook/booked."
+                "explanation": "Câu hỏi Which hỏi cuốn sách nói đã tải xuống. (B) nêu tên thể loại và tác giả của cuốn sách nói. (A) bẫy từ download/down và âm thanh (audio/volume). (C) bẫy từ audiobook/booked."
             }
         ];
 
@@ -803,6 +891,8 @@
                 currentIndex: 0,
                 currentLayer: 1,
                 isSubmitted: false,
+                emailStatus: 'idle', // 'idle' | 'sending' | 'sent' | 'failed'
+                studentName: '',
                 timerStarted: false, // Chỉ bắt đầu đếm khi nhấn Play lần đầu tiên
                 remainingSeconds: DEFAULT_EXAM_SECONDS,
                 countdownInterval: null,
@@ -821,6 +911,8 @@
                         baseState.currentIndex = Math.max(0, Math.min(parsed.currentIndex || 0, PART2_QUESTIONS.length - 1));
                         baseState.isSubmitted = Boolean(parsed.isSubmitted);
                         baseState.currentLayer = baseState.isSubmitted ? 2 : (parsed.currentLayer === 2 ? 2 : 1);
+                        baseState.studentName = typeof parsed.studentName === 'string' ? parsed.studentName : '';
+                        baseState.emailStatus = baseState.isSubmitted && parsed.emailStatus ? parsed.emailStatus : 'idle';
 
                         if (typeof parsed.remainingSeconds === 'number' && parsed.remainingSeconds >= 0) {
                             baseState.remainingSeconds = Math.min(DEFAULT_EXAM_SECONDS, Math.floor(parsed.remainingSeconds));
@@ -861,11 +953,14 @@
         const state = loadInitialState();
 
         function saveSessionState() {
+            if (isReviewMode) return; // Không ghi đè phiên làm bài học sinh khi giáo viên đang xem lại
             try {
                 const payload = {
                     currentIndex: state.currentIndex,
                     currentLayer: state.currentLayer,
                     isSubmitted: state.isSubmitted,
+                    emailStatus: state.emailStatus,
+                    studentName: state.studentName,
                     timerStarted: state.timerStarted,
                     remainingSeconds: state.remainingSeconds,
                     records: state.records
@@ -902,7 +997,7 @@
 
         function startCountdownTimer() {
             updateTimerDisplay();
-            if (state.isSubmitted || !state.timerStarted) return;
+            if (state.isSubmitted || !state.timerStarted || isReviewMode) return;
             if (state.countdownInterval) return; // Không tạo thêm interval trùng lặp
 
             if (state.remainingSeconds <= 0) {
@@ -931,7 +1026,7 @@
         }
 
         function triggerTimerOnFirstPlay() {
-            if (state.isSubmitted) return;
+            if (state.isSubmitted || isReviewMode) return;
             if (!state.timerStarted) {
                 state.timerStarted = true;
                 saveSessionState();
@@ -943,6 +1038,22 @@
         // 4. HỆ THỐNG GIỌNG ĐỌC TOEIC PART 2 (WEB SPEECH API - TỐI ƯU PAUSE/RESUME,
         //    TUA THEO ĐOẠN & TỪ, KHÔNG NGẮT QUÃNG KHI ĐỔI TỐC ĐỘ / ÂM LƯỢNG)
         // =========================================================================
+        // Chuẩn hóa các danh xưng viết tắt (Mr., Mrs., Ms., Dr.) để Web Speech API đọc đúng phát âm
+        // mà không làm thay đổi văn bản hiển thị trên giao diện.
+        function normalizeTextForSpeech(text) {
+            return String(text || '')
+                .replace(/\bMrs\.(?=\s|$)/gi, 'Missus')
+                .replace(/\bMrs(?=\s+[A-Z])/g, 'Missus')
+                .replace(/\bMr\.(?=\s|$)/gi, 'Mister')
+                .replace(/\bMr(?=\s+[A-Z])/g, 'Mister')
+                .replace(/\bMs\.(?=\s|$)/gi, 'Miss')
+                .replace(/\bMs(?=\s+[A-Z])/g, 'Miss')
+                .replace(/\bDr\.(?=\s|$)/gi, 'Doctor')
+                .replace(/\bDr(?=\s+[A-Z])/g, 'Doctor')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
         function buildFullSentenceText(qItem) {
             const joinPart = (obj) => {
                 let s = '';
@@ -950,7 +1061,7 @@
                     s += obj.parts[i];
                     if (i < obj.blanks.length) s += obj.blanks[i];
                 }
-                return s.replace(/\s+/g, ' ').trim();
+                return normalizeTextForSpeech(s);
             };
             return {
                 qText: joinPart(qItem.question),
@@ -1107,7 +1218,6 @@
                 }
             },
 
-            // Dừng hẳn (dùng khi chuyển câu, chuyển lớp, nộp bài) -> dùng cancel()
             stop(resetPosition = false, skipUiUpdate = false) {
                 this.playbackToken += 1;
                 this.isPlaying = false;
@@ -1133,7 +1243,6 @@
                 }
             },
 
-            // Tạm dừng tại vị trí hiện tại (ưu tiên speechSynthesis.pause(), xử lý cả khoảng nghỉ giữa các phương án)
             pause() {
                 if (!this.isPlaying) return;
 
@@ -1143,7 +1252,6 @@
                 state.isPlaying = false;
 
                 if (this.pauseTimeout && seg) {
-                    // Đang tạm dừng trong khoảng nghỉ giữa các phương án
                     this.pausedPhase = 'pausing';
                     clearTimeout(this.pauseTimeout);
                     this.pauseTimeout = null;
@@ -1155,7 +1263,6 @@
                     this.pauseRemainingBaseSec = Math.max(0.05, this.pauseRemainingBaseSec - elapsedPauseBase);
                     this.elapsedBaseSec = Math.max(seg.startSec + seg.speechDurSec, seg.endSec - this.pauseRemainingBaseSec);
                 } else {
-                    // Đang tạm dừng trong lúc giọng đọc đang phát
                     this.pausedPhase = 'speaking';
                     if (this.progressTimer) {
                         clearInterval(this.progressTimer);
@@ -1177,7 +1284,6 @@
                 updateAudioUI();
             },
 
-            // Phát hoặc tiếp tục từ vị trí vừa tạm dừng
             play() {
                 const qItem = PART2_QUESTIONS[state.currentIndex];
                 this.prepareQuestion(qItem, false);
@@ -1187,10 +1293,8 @@
                     this.initVoices();
                 }
 
-                // Kích hoạt đồng hồ đếm ngược ngay lần nhấn Play đầu tiên
                 triggerTimerOnFirstPlay();
 
-                // Trường hợp 1: Tiếp tục từ trạng thái Pause trong khoảng nghỉ giữa các câu
                 if (this.isPaused && this.pausedPhase === 'pausing') {
                     const seg = this.segments[this.currentSegmentIndex];
                     if (seg) {
@@ -1204,7 +1308,6 @@
                     }
                 }
 
-                // Trường hợp 2: Tiếp tục từ trạng thái Pause khi đang đọc bằng speechSynthesis.resume()
                 if (this.isPaused && this.pausedPhase === 'speaking') {
                     const seg = this.segments[this.currentSegmentIndex];
                     const canNativeResume = Boolean(this.activeUtterance && window.speechSynthesis.paused);
@@ -1221,19 +1324,15 @@
                             const token = this.playbackToken;
                             this.startSpeakingProgressTimer(seg, token);
                             return;
-                        } catch (e) {
-                            // Nếu trình duyệt không hỗ trợ resume mượt, fallback tiếp tục từ vị trí từ tương ứng
-                        }
+                        } catch (e) {}
                     }
 
-                    // Fallback nếu trình duyệt tự hủy hàng đợi khi pause quá lâu: đọc tiếp từ vị trí offset đã lưu
                     this.playbackToken += 1;
                     const token = this.playbackToken;
                     this.runSegmentFromOffset(this.currentSegmentIndex, this.segmentOffsetBaseSec, token);
                     return;
                 }
 
-                // Trường hợp 3: Bắt đầu phát mới (hoặc phát lại từ đầu nếu đã chạy hết bài)
                 if (this.elapsedBaseSec >= this.totalBaseSec - 0.1 || this.currentSegmentIndex >= this.segments.length) {
                     this.currentSegmentIndex = 0;
                     this.segmentOffsetBaseSec = 0;
@@ -1312,7 +1411,6 @@
                 }, pauseDurationMs);
             },
 
-            // Chạy một đoạn từ mốc offsetBaseSec bên trong đoạn (hỗ trợ tua chính xác theo đoạn và vị trí từ)
             runSegmentFromOffset(segIdx, offsetBaseSec, token) {
                 if (token !== this.playbackToken || !this.isPlaying) return;
 
@@ -1335,7 +1433,6 @@
                 const seg = this.segments[segIdx];
                 const safeOffset = Math.max(0, offsetBaseSec || 0);
 
-                // Nếu mốc tua rơi vào khoảng nghỉ sau khi kết thúc lời đọc của đoạn này
                 if (safeOffset >= seg.speechDurSec - 0.08) {
                     const remainingPause = Math.max(0.05, (seg.endSec - seg.startSec) - safeOffset);
                     this.elapsedBaseSec = Math.min(seg.endSec, seg.startSec + safeOffset);
@@ -1345,7 +1442,6 @@
                     return;
                 }
 
-                // Tính phần văn bản tương ứng với vị trí tua trong đoạn (cắt theo ranh giới từ)
                 let textToSpeak = seg.text;
                 let adjustedOffset = safeOffset;
                 if (safeOffset > 0.15) {
@@ -1500,7 +1596,6 @@
             ToeicSpeechEngine.seekByRatio(ratio);
         }
 
-        // Thay đổi tốc độ KHÔNG hủy/đọc lại đoạn hiện tại (áp dụng mượt từ đoạn kế tiếp theo giới hạn Web Speech API)
         function setAudioPlaybackRate(rate) {
             if (!ALLOWED_SPEEDS.includes(rate)) return;
             state.playbackRate = rate;
@@ -1512,14 +1607,12 @@
             updateAudioUI();
         }
 
-        // Thay đổi âm lượng KHÔNG khởi động lại đoạn âm thanh đang phát
         function setAudioVolume(vol) {
             state.volume = Math.max(0, Math.min(1, parseFloat(vol)));
             state.isMuted = state.volume === 0;
             updateAudioUI();
         }
 
-        // Bật/tắt tiếng KHÔNG làm đặt lại tiến độ phát
         function toggleAudioMute() {
             state.isMuted = !state.isMuted;
             const slider = document.getElementById('audio-volume-slider');
@@ -1652,13 +1745,11 @@
             return earned;
         }
 
-        // Tính tổng điểm thực tế: (Số ô trống điền đúng + Số câu trắc nghiệm đúng) / (Tổng số ô trống + Tổng số câu trắc nghiệm)
         function calculateTotalScore() {
             let totalEarned = 0;
             let totalMax = 0;
 
             PART2_QUESTIONS.forEach((qItem, idx) => {
-                const rec = state.records[idx];
                 const blanksCount =
                     qItem.question.blanks.length +
                     qItem.options.A.blanks.length +
@@ -1735,7 +1826,7 @@
         };
 
         // =========================================================================
-        // 6. ĐIỀU HƯỚNG CÂU HỎI & CHUYỂN ĐỔI 2 LỚP LUYỆN NGHE
+        // 6. ĐIỀU HƯỚNG CÂU HỎI, NỘP BÀI & GỬI KẾT QUẢ VỀ GMAIL QUA GAS
         // =========================================================================
         window.selectMcqOption = function(optKey) {
             if (state.isSubmitted) return;
@@ -1795,16 +1886,27 @@
 
         window.confirmSubmitExam = function() {
             if (state.isSubmitted) return;
+
+            const nameInput = document.getElementById('student-name');
+            const studentName = (nameInput ? nameInput.value : '').trim();
+            if (!studentName) {
+                showToast('Vui lòng nhập họ và tên của bạn trước khi nộp bài!', 'warning');
+                if (nameInput) nameInput.focus();
+                return;
+            }
+            state.studentName = studentName;
+            saveSessionState();
+
             const modal = document.getElementById('modal-overlay');
             const title = document.getElementById('modal-title');
             const msg = document.getElementById('modal-message');
             const actions = document.getElementById('modal-actions');
 
             title.textContent = 'Xác nhận nộp toàn bộ bài làm';
-            msg.textContent = 'Bạn có chắc chắn muốn nộp toàn bộ bài làm ngay bây giờ không? Hệ thống sẽ chấm điểm toàn bộ 10 câu và chuyển sang giao diện xem kết quả chi tiết.';
+            msg.innerHTML = `Học viên <strong>${escapeHtmlAttribute(studentName)}</strong>, bạn có chắc chắn muốn nộp toàn bộ bài làm ngay bây giờ không? Hệ thống sẽ chấm điểm toàn bộ 10 câu, gửi kết quả về Gmail giáo viên và chuyển sang giao diện xem kết quả chi tiết.`;
             actions.innerHTML = `
                 <button type="button" onclick="closeAppModal()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 font-semibold text-[14px] hover:bg-gray-50 cursor-pointer">Hủy</button>
-                <button type="button" onclick="executeSubmitExam(false)" class="px-5 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold text-[14px] shadow-sm cursor-pointer">Nộp bài ngay</button>
+                <button type="button" onclick="executeSubmitExam(false)" class="px-5 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold text-[14px] shadow-sm cursor-pointer">Nộp bài &amp; Gửi Gmail</button>
             `;
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -1816,9 +1918,103 @@
             modal.classList.remove('flex');
         };
 
+        // Nén toàn bộ trạng thái bài làm Listening Part 2 để gửi về Gmail & phục hồi khi giáo viên mở link ?data=...
+        function buildCompressedSubmissionState(studentName) {
+            const compactPayload = {
+                n: studentName,
+                r: state.records.map(rec => ({
+                    s: rec.selectedOption || null,
+                    i: rec.inputs
+                }))
+            };
+            return LZString.compressToEncodedURIComponent(JSON.stringify(compactPayload));
+        }
+
+        function sendSubmissionToGmail(studentName, scoreText) {
+            if (isReviewMode) return;
+
+            if (!GAS_WEB_APP_URL) {
+                state.emailStatus = 'failed';
+                saveSessionState();
+                syncFooterState();
+                showToast('Đã chấm điểm tại chỗ! (Chưa cấu hình GAS_WEB_APP_URL để gửi Gmail).', 'warning');
+                return;
+            }
+
+            state.emailStatus = 'sending';
+            syncFooterState();
+
+            try {
+                const compressedState = buildCompressedSubmissionState(studentName);
+                const currentUrl = window.location.href.split('?')[0];
+
+                fetch(GAS_WEB_APP_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'text/plain;charset=utf-8',
+                    },
+                    body: JSON.stringify({
+                        studentName: studentName,
+                        scoreText: scoreText,
+                        appUrl: currentUrl,
+                        stateString: compressedState
+                    })
+                })
+                .then(response => response.json())
+                .then(result => {
+                    if (result && result.status === 'success') {
+                        state.emailStatus = 'sent';
+                        saveSessionState();
+                        syncFooterState();
+                        showToast('Thành công! Đã nộp bài và gửi kết quả về Gmail giáo viên.', 'success');
+                    } else {
+                        state.emailStatus = 'failed';
+                        saveSessionState();
+                        syncFooterState();
+                        showToast('Đã chấm điểm! Có lỗi nội bộ khi gửi Gmail, bạn có thể nhấn "Gửi lại Gmail".', 'error');
+                    }
+                })
+                .catch(error => {
+                    console.error('Lỗi gửi bài:', error);
+                    state.emailStatus = 'failed';
+                    saveSessionState();
+                    syncFooterState();
+                    showToast('Đã chấm điểm tại chỗ! (Không thể gửi Gmail do kết nối mạng hoặc giới hạn trình duyệt).', 'warning');
+                });
+            } catch (err) {
+                console.error('Lỗi nén dữ liệu:', err);
+                state.emailStatus = 'failed';
+                saveSessionState();
+                syncFooterState();
+                showToast('Đã chấm điểm tại chỗ! Không thể nén dữ liệu gửi Gmail.', 'error');
+            }
+        }
+
+        window.retrySendEmail = function() {
+            if (!state.isSubmitted || isReviewMode || state.emailStatus === 'sending' || state.emailStatus === 'sent') return;
+            const nameInput = document.getElementById('student-name');
+            const studentName = (nameInput ? nameInput.value : state.studentName || '').trim() || 'Học viên';
+            const { totalEarned, totalMax } = calculateTotalScore();
+            sendSubmissionToGmail(studentName, `${totalEarned}/${totalMax}`);
+        };
+
         window.executeSubmitExam = function(isAutoTimeout = false) {
             closeAppModal();
             if (state.isSubmitted) return;
+
+            const nameInput = document.getElementById('student-name');
+            let studentName = (nameInput ? nameInput.value : state.studentName || '').trim();
+            if (!studentName) {
+                if (isAutoTimeout) {
+                    studentName = 'Học viên (Hết giờ)';
+                    if (nameInput) nameInput.value = studentName;
+                } else {
+                    showToast('Vui lòng nhập họ và tên của bạn trước khi nộp bài!', 'warning');
+                    if (nameInput) nameInput.focus();
+                    return;
+                }
+            }
+            state.studentName = studentName;
 
             try {
                 stopAudioEngine(true);
@@ -1833,9 +2029,59 @@
                 evaluateQuestionScore(idx);
             });
 
+            const { totalEarned, totalMax } = calculateTotalScore();
+            const scoreText = `${totalEarned}/${totalMax}`;
+
             saveSessionState();
             renderWorkspace();
+
+            // Gửi kết quả bài làm về Gmail giáo viên
+            sendSubmissionToGmail(studentName, scoreText);
         };
+
+        // --- CHẾ ĐỘ XEM LẠI BÀI CỦA GIÁO VIÊN QUA URL?data=... ---
+        function checkUrlForReviewData() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const compressedData = urlParams.get('data');
+
+            if (compressedData) {
+                try {
+                    const decompressedStr = LZString.decompressFromEncodedURIComponent(compressedData);
+                    if (decompressedStr) {
+                        const parsed = JSON.parse(decompressedStr);
+                        if (parsed && Array.isArray(parsed.r) && parsed.r.length === PART2_QUESTIONS.length) {
+                            isReviewMode = true;
+                            stopCountdownTimer();
+
+                            state.isSubmitted = true;
+                            state.currentIndex = 0;
+                            state.currentLayer = 2;
+                            state.studentName = parsed.n ? `XEM BÀI: ${parsed.n}` : 'CHẾ ĐỘ XEM LẠI BÀI CỦA GIÁO VIÊN';
+                            state.records = createDefaultRecords().map((defRec, idx) => {
+                                const saved = parsed.r[idx];
+                                if (!saved) return defRec;
+                                return {
+                                    ...defRec,
+                                    selectedOption: saved.s || null,
+                                    inputs: {
+                                        q: Array.isArray(saved.i?.q) && saved.i.q.length === defRec.inputs.q.length ? saved.i.q : defRec.inputs.q,
+                                        A: Array.isArray(saved.i?.A) && saved.i.A.length === defRec.inputs.A.length ? saved.i.A : defRec.inputs.A,
+                                        B: Array.isArray(saved.i?.B) && saved.i.B.length === defRec.inputs.B.length ? saved.i.B : defRec.inputs.B,
+                                        C: Array.isArray(saved.i?.C) && saved.i.C.length === defRec.inputs.C.length ? saved.i.C : defRec.inputs.C
+                                    }
+                                };
+                            });
+
+                            PART2_QUESTIONS.forEach((_, idx) => evaluateQuestionScore(idx));
+                            showToast('Đang mở bài làm ở chế độ xem lại của giáo viên.', 'info');
+                        }
+                    }
+                } catch (e) {
+                    console.error('Lỗi khi giải nén dữ liệu bài làm:', e);
+                    showToast('Đường link bị lỗi hoặc dữ liệu bị hỏng. Không thể xem lại bài!', 'error');
+                }
+            }
+        }
 
         // =========================================================================
         // 7. RENDER GIAO DIỆN CHÍNH (THANH ĐIỀU HƯỚNG, AUDIO PLAYER, LỚP 1 & LỚP 2)
@@ -2060,7 +2306,7 @@
                     return `
                         <div class="dictation-card-container ${needsBottomPadding ? 'has-correction-padding' : ''} w-full rounded-2xl p-4 sm:px-5 ${mcqVisual.boxClass} flex items-start gap-3.5 transition-colors">
                             <span class="w-9 h-9 mt-0.5 rounded-full ${mcqVisual.badgeClass} font-bold text-[15px] flex items-center justify-center shrink-0">
-                                B
+                                ${optKey}
                             </span>
                             <div class="flex-1 min-w-0">
                                 ${optRendered.html}
@@ -2137,11 +2383,11 @@
                     <!-- Nút Dịch (chỉ hiện sau khi nộp bài) -->
                     ${translateButtonSectionHTML}
 
-                    <!-- Khung câu hỏi QUESTION (ký hiệu A) -->
+                    <!-- Khung câu hỏi QUESTION (số thứ tự 1 -> 10) -->
                     <div class="mb-5">
                         <div class="text-[12.5px] font-bold uppercase tracking-wider text-gray-400 mb-2">QUESTION</div>
                         <div class="dictation-card-container ${(showResult && questionRendered.hasCorrections) ? 'has-correction-padding' : ''} w-full rounded-2xl p-4 sm:px-5 border border-gray-200 bg-white flex items-start gap-3.5 transition-colors">
-                            <span class="w-9 h-9 mt-0.5 rounded-full bg-[#ea580c] text-white font-bold text-[15px] flex items-center justify-center shrink-0">A</span>
+                            <span class="w-9 h-9 mt-0.5 rounded-full bg-[#ea580c] text-white font-bold text-[15px] flex items-center justify-center shrink-0">${qItem.id}</span>
                             <div class="flex-1 min-w-0 font-medium">
                                 ${questionRendered.html}
                                 ${showTranslation ? `<div class="translation-line font-normal">${qItem.question.vi}</div>` : ''}
@@ -2149,7 +2395,7 @@
                         </div>
                     </div>
 
-                    <!-- Ba khung câu trả lời RESPONSES (ký hiệu B) -->
+                    <!-- Ba khung câu trả lời RESPONSES (ký hiệu A, B, C) -->
                     <div>
                         <div class="text-[12.5px] font-bold uppercase tracking-wider text-gray-400 mb-2">RESPONSES</div>
                         <div class="space-y-3.5">
@@ -2174,8 +2420,17 @@
                 progressText.textContent = `${state.currentIndex + 1}/${PART2_QUESTIONS.length}`;
             }
 
+            const nameInput = document.getElementById('student-name');
+            if (nameInput) {
+                if (state.studentName && nameInput.value !== state.studentName) {
+                    nameInput.value = state.studentName;
+                }
+                nameInput.disabled = state.isSubmitted || isReviewMode;
+            }
+
             const btnSubmitExam = document.getElementById('btn-submit-exam');
             const footerScoreDisplay = document.getElementById('footer-score-display');
+            const emailStatusBtn = document.getElementById('btn-email-status');
             const floatingStartWrapper = document.getElementById('floating-start-dictation-wrapper');
             const floatingNextWrapper = document.getElementById('floating-next-question-wrapper');
 
@@ -2183,7 +2438,6 @@
             const showStartDictation = !state.isSubmitted && state.currentLayer === 1;
             const showNextQuestion = !showStartDictation && !isLastQuestion;
 
-            // Hiển thị phù hợp từng giai đoạn, tuyệt đối không chồng lên nhau và tự ẩn ở câu cuối
             if (floatingStartWrapper) {
                 floatingStartWrapper.classList.toggle('hidden', !showStartDictation);
             }
@@ -2202,6 +2456,28 @@
                     footerScoreDisplay.classList.remove('hidden');
                     footerScoreDisplay.classList.add('flex');
                 }
+                if (emailStatusBtn) {
+                    if (isReviewMode) {
+                        emailStatusBtn.className = 'flex text-[13.5px] font-bold px-4 py-2.5 rounded-xl bg-gray-600 text-white shadow-sm items-center justify-center gap-2 cursor-default';
+                        emailStatusBtn.disabled = true;
+                        emailStatusBtn.innerHTML = 'ĐANG XEM BÀI NỘP';
+                    } else if (state.emailStatus === 'sending') {
+                        emailStatusBtn.className = 'flex text-[13.5px] font-bold px-4 py-2.5 rounded-xl bg-[#ea580c] text-white shadow-sm items-center justify-center gap-2 cursor-wait';
+                        emailStatusBtn.disabled = true;
+                        emailStatusBtn.innerHTML = '<span class="spinner"></span><span>ĐANG GỬI GMAIL...</span>';
+                    } else if (state.emailStatus === 'sent') {
+                        emailStatusBtn.className = 'flex text-[13.5px] font-bold px-4 py-2.5 rounded-xl bg-green-600 text-white shadow-sm items-center justify-center gap-1.5 cursor-default';
+                        emailStatusBtn.disabled = true;
+                        emailStatusBtn.innerHTML = '<span>✓ ĐÃ GỬI GMAIL</span>';
+                    } else if (state.emailStatus === 'failed') {
+                        emailStatusBtn.className = 'flex text-[13.5px] font-bold px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white shadow-sm items-center justify-center gap-1.5 cursor-pointer';
+                        emailStatusBtn.disabled = false;
+                        emailStatusBtn.innerHTML = '<span>↻ GỬI LẠI GMAIL</span>';
+                    } else {
+                        emailStatusBtn.classList.add('hidden');
+                        emailStatusBtn.classList.remove('flex');
+                    }
+                }
             } else {
                 if (btnSubmitExam) {
                     btnSubmitExam.classList.remove('hidden');
@@ -2210,6 +2486,10 @@
                 if (footerScoreDisplay) {
                     footerScoreDisplay.classList.add('hidden');
                     footerScoreDisplay.classList.remove('flex');
+                }
+                if (emailStatusBtn) {
+                    emailStatusBtn.classList.add('hidden');
+                    emailStatusBtn.classList.remove('flex');
                 }
             }
         }
@@ -2300,6 +2580,17 @@
             }
         };
 
+        // Lưu họ tên học viên khi gõ
+        const studentNameEl = document.getElementById('student-name');
+        if (studentNameEl) {
+            studentNameEl.addEventListener('input', () => {
+                if (!state.isSubmitted && !isReviewMode) {
+                    state.studentName = studentNameEl.value;
+                    saveSessionState();
+                }
+            });
+        }
+
         // Phím tắt mũi tên trái (tua lùi 3s) và mũi tên phải (tua tiến 5s)
         document.addEventListener('keydown', (e) => {
             const activeEl = document.activeElement;
@@ -2320,7 +2611,7 @@
         });
 
         // Ghi chú cá nhân
-        const NOTES_KEY = 'toeic_part2_user_notes';
+        const NOTES_KEY = 'toeic_part2_bai2_user_notes';
         const notesTextarea = document.getElementById('user-notes');
         if (notesTextarea) {
             notesTextarea.value = localStorage.getItem(NOTES_KEY) || '';
@@ -2366,9 +2657,10 @@
             });
         }
 
-        // Khởi chạy ứng dụng: hiển thị đồng hồ 75:00, chỉ chạy tiếp nếu phiên cũ đã nhấn Play trước đó
+        // Khởi chạy ứng dụng: kiểm tra link xem lại bài trước, sau đó hiển thị đồng hồ và giao diện
+        checkUrlForReviewData();
         updateTimerDisplay();
-        if (state.timerStarted && !state.isSubmitted) {
+        if (state.timerStarted && !state.isSubmitted && !isReviewMode) {
             startCountdownTimer();
         }
         renderWorkspace();
